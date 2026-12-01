@@ -59,6 +59,12 @@ if is_container; then
     rm -f "${SYSCTL_FILE}"
 else
     modprobe tcp_bbr 2>/dev/null || true
+    bbr_supported=0
+    if grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null; then
+        bbr_supported=1
+    else
+        echo -e "${YELLOW}警告: 当前内核不支持 BBR，已自动跳过 BBR/fq 拥塞控制设置。${NC}"
+    fi
 
     # 动态缓冲区（总内存 5%，下限 16MB，上限 64MB）
     mem_total_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo)"
@@ -95,6 +101,9 @@ else
     for param in "${sysctl_params[@]}"; do
         key="${param%%=*}"
         val="${param#*=}"
+        if [ "$bbr_supported" -eq 0 ] && { [ "$key" = "net.core.default_qdisc" ] || [ "$key" = "net.ipv4.tcp_congestion_control" ]; }; then
+            continue
+        fi
         if sysctl "$key" >/dev/null 2>&1; then
             echo "${key}=${val}" >> "${SYSCTL_FILE}"
         else
